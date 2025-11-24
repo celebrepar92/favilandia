@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Favilandia - Generador de favicons</title>
+    <link rel="icon" href="favicon.png" />                       
+    <!-- Carga de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Configuración de Tailwind para usar el color Inter -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Estilos personalizados para el canvas y la aplicación */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* Fondo gris claro */
+        }
+        /* Estilo para el área de previsualización */
+        .preview-container {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background-color: #ffffff;
+            border-radius: 1rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+
+        /* Estilos para los cuadros de previsualización individuales */
+        .favicon-box {
+            border: 1px solid #e5e7eb;
+            background-color: #f9fafb;
+            margin: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0; /* Evita que se encojan */
+            transition: transform 0.1s;
+        }
+
+        /* Estilos para el botón principal (Generar) */
+        .btn-primary {
+            transition: all 0.2s;
+        }
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+        }
+        .btn-primary:active {
+            transform: translateY(0);
+            box-shadow: none;
+        }
+
+        /* Estilo para los botones del selector de emojis */
+        .emoji-button {
+            padding: 0.5rem;
+            font-size: 1.5rem;
+            line-height: 1;
+            border-radius: 0.5rem;
+            background-color: #f3f4f6;
+            transition: background-color 0.15s, transform 0.1s;
+        }
+        .emoji-button:hover {
+            background-color: #e5e7eb;
+            transform: scale(1.05);
+        }
+
+        /*
+         * No necesitamos CSS fijo aquí, ya que el JS controlará la posición.
+         * Mantenemos solo el marcador de clase para el JS.
+         */
+    </style>
+</head>
+<body class="p-4 sm:p-8 min-h-screen">
+    <div class="max-w-6xl mx-auto bg-white p-6 md:p-10 rounded-2xl shadow-xl">
+        <h1 class="text-3xl font-extrabold text-gray-900 mb-8 text-center">⭐ Favilandia</h1>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+
+            <!-- Columna 1: Controles de Entrada y Selector (1/3) -->
+            <div id="controls-column" class="md:col-span-1 space-y-6">
+
+                <!-- Entrada de Texto/Emoji -->
+                <div class="bg-blue-50 p-4 rounded-xl border border-blue-200">
+                    <label for="inputChar" class="block text-sm font-medium text-blue-700 mb-2">1️⃣ Emoji o letra</label>
+                    <input type="text" id="inputChar" maxlength="1" value="✨"
+                           class="w-full p-3 border border-blue-400 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-3xl text-center font-bold"
+                           placeholder="Ej: A, 🚀, 💡" oninput="drawFavicon()">
+                </div>
+
+                <!-- Selector de Emojis -->
+                <div class="bg-gray-100 p-4 rounded-xl border border-gray-300">
+                    <h3 class="text-sm font-medium text-gray-700 mb-3">Selector rápido</h3>
+                    <div id="emojiPicker" class="grid grid-cols-5 gap-2">
+                        <!-- Emojis se insertarán aquí por JavaScript -->
+                    </div>
+                </div>
+
+                <!-- Selector de Color de Fondo -->
+                <div class="bg-gray-100 p-4 rounded-xl border border-gray-300">
+                    <h3 class="text-sm font-medium text-gray-700 mb-3">2️⃣ Color del fondo</h3>
+                    <div class="flex items-center space-x-4">
+                        <input type="color" id="bgColor" value="#007bff"
+                               class="flex-shrink-0 w-16 h-12 rounded-lg border-2 border-gray-300" oninput="drawFavicon()">
+                        <button onclick="setRandomColor()"
+                                class="flex-grow px-4 py-2 bg-purple-600 text-white font-semibold rounded-lg shadow-md hover:bg-purple-700 transition duration-150 btn-primary">
+                            Color Aleatorio
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Selector de Opacidad (Nuevo paso 4) -->
+                <div class="bg-gray-100 p-4 rounded-xl border border-gray-300">
+                    <h3 class="text-sm font-medium text-gray-700 mb-3">3️⃣ Opacidad del carácter</h3>
+                    <div class="flex items-center">
+                        <!-- Checkbox sin 'checked' por defecto -->
+                        <input type="checkbox" id="fullOpacity"
+                               class="h-5 w-5 text-blue-600 border-gray-300 rounded focus:ring-blue-500" onchange="drawFavicon()">
+                        <label for="fullOpacity" class="ml-2 block text-sm text-gray-900 select-none">
+                            Opacidad sutil
+                        </label>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Columna 2: Contenedor para la columna fija. -->
+            <div id="fixed-placeholder" class="md:col-span-2">
+                 <!-- El contenido real de la columna fija se moverá aquí en JS para que funcione el fixed -->
+                 <div id="preview-download-column" class="space-y-8 z-10 w-full">
+
+                    <!-- Previsualización (Nuevo paso 5) -->
+                    <div>
+                        <h2 class="text-xl font-bold text-gray-800 mb-4">4️⃣ Previsualización</h2>
+                        <div class="preview-container flex-wrap justify-center">
+                            <!-- El canvas de 1000x1000px es para la generación de alta resolución, no para la vista -->
+                            <canvas id="faviconCanvas" width="1000" height="1000" class="hidden"></canvas>
+
+                            <!-- Previsualizaciones con el contenido dibujado en el canvas como fondo -->
+                            <div class="favicon-box w-32 h-32 rounded-xl" id="preview-128">
+                                <span class="text-sm text-gray-500">128x128</span>
+                            </div>
+                            <div class="favicon-box w-16 h-16 rounded-lg" id="preview-64">
+                                <span class="text-xs text-gray-500">64x64</span>
+                            </div>
+                            <div class="favicon-box w-8 h-8 rounded-md" id="preview-32">
+                                <span class="text-xs text-gray-500">32x32</span>
+                            </div>
+                            <div class="favicon-box w-4 h-4 rounded-sm" id="preview-16">
+                                <!-- Sin texto en 16x16 -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Controles de Descarga (Nuevo paso 6) -->
+                    <div class="bg-green-50 p-6 rounded-xl border border-green-300">
+                        <h2 class="text-xl font-bold text-gray-800 mb-4">5️⃣ Descargar PNG</h2>
+                        <div class="flex flex-col space-y-4 md:flex-row md:space-y-0 md:space-x-6 items-center">
+                            <!-- Selector de Tamaño -->
+                            <div class="flex-grow">
+                                <label for="downloadSize" class="block text-sm font-medium text-gray-700 mb-1">Tamaño de Descarga (px)</label>
+                                <select id="downloadSize"
+                                        class="w-full p-3 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500">
+                                    <option value="1000">1000x1000 (Máxima Calidad)</option>
+                                    <option value="512">512x512</option>
+                                    <option value="256">256x256</option>
+                                    <option value="128">128x128</option>
+                                    <option value="64">64x64</option>
+                                    <option value="32">32x32</option>
+                                    <option value="16">16x16</option>
+                                </select>
+                            </div>
+                            <!-- Botón de Descarga (Solo PNG) -->
+                            <div class="flex-shrink-0 w-full md:w-auto">
+                                <button onclick="downloadFavicon('png')"
+                                        class="w-full px-6 py-3 bg-green-500 text-white font-bold rounded-lg shadow-md hover:bg-green-600 transition duration-150 btn-primary flex items-center justify-center">
+                                    Descargar
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Código HTML para Favicon (Nuevo) -->
+                    <div class="bg-indigo-50 p-6 rounded-xl border border-indigo-300">
+                        <h2 class="text-xl font-bold text-gray-800 mb-4">6️⃣ Código HTML</h2>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Pega esto en la sección &lt;head&gt; de tu sitio:</label>
+                        <div class="flex space-x-2 items-center">
+                            <code id="faviconCode" class="flex-grow bg-indigo-100 p-3 rounded-lg text-sm font-mono overflow-auto whitespace-nowrap select-all">
+                                &lt;link rel="icon" href="favicon.png" /&gt;
+                            </code>
+                            <button onclick="copyCode()"
+                                    class="flex-shrink-0 px-4 py-2 bg-indigo-600 text-white font-semibold rounded-lg shadow-md hover:bg-indigo-700 transition duration-150">
+                                Copiar
+                            </button>
+                        </div>
+                        <p id="copyMessage" class="text-sm text-indigo-700 mt-2 hidden">¡Código copiado!</p>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <!-- Canvas temporal para redimensionamiento -->
+        <canvas id="tempCanvas" width="1000" height="1000" class="hidden"></canvas>
+    </div>
+
+    <script>
+        // Referencias a elementos del DOM
+        const canvas = document.getElementById('faviconCanvas');
+        const ctx = canvas.getContext('2d');
+        const inputChar = document.getElementById('inputChar');
+        const bgColorInput = document.getElementById('bgColor');
+        const downloadSizeSelect = document.getElementById('downloadSize');
+        const emojiPicker = document.getElementById('emojiPicker');
+        const fullOpacityCheckbox = document.getElementById('fullOpacity');
+        const copyMessage = document.getElementById('copyMessage');
+        const previewDownloadColumn = document.getElementById('preview-download-column');
+        const fixedPlaceholder = document.getElementById('fixed-placeholder');
+        
+        const PREVIEW_SIZES = [128, 64, 32, 16];
+        const BASE_SIZE = 1000; // Tamaño de la imagen de salida de alta resolución
+
+        const EMOJI_LIST = [
+            '💡', '🚀', '✨', '💻', '⭐', '🔥', '🔗', '⚙️', '✅', '❌',
+            '❤️', '🌐', '📊', '🔔', '🏠', '🔑', '💬', '🍎', '💰', '🛡️',
+            '📦', '🎨', '📚', '📆', '📍', '✉️', '📁', '✍️', '🌱', '☕'
+        ];
+
+        // --- Funciones de Utilidad ---
+
+        /**
+         * Inicializa el selector de emojis.
+         */
+        function renderEmojiPicker() {
+            EMOJI_LIST.forEach(emoji => {
+                const button = document.createElement('button');
+                button.textContent = emoji;
+                button.className = 'emoji-button';
+                button.onclick = () => {
+                    inputChar.value = emoji;
+                    drawFavicon();
+                };
+                emojiPicker.appendChild(button);
+            });
+        }
+
+        /**
+         * Calcula la luminosidad de un color hexadecimal.
+         */
+        function getLuminance(hex) {
+            // Convertir HEX a RGB y normalizar a [0, 1]
+            const r = parseInt(hex.substring(1, 3), 16) / 255;
+            const g = parseInt(hex.substring(3, 5), 16) / 255;
+            const b = parseInt(hex.substring(5, 7), 16) / 255;
+            // Fórmula de luminancia relativa (sRGB)
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        }
+
+        // --- Funciones de Canvas y Dibujo ---
+
+        /**
+         * Dibuja el favicon en el canvas de alta resolución.
+         */
+        function drawFavicon() {
+            const char = inputChar.value.trim().substring(0, 1) || '?';
+            const bgColor = bgColorInput.value;
+            // Si el checkbox está MARCADO, queremos opacidad SUTIL (semi-opacity = 0.65)
+            const isSemiOpacity = fullOpacityCheckbox.checked; 
+
+            // 1. Limpiar el canvas (¡IMPORTANTE para la transparencia!)
+            ctx.clearRect(0, 0, BASE_SIZE, BASE_SIZE);
+
+            // 2. Dibujar el cuadrado de color de fondo con esquinas redondeadas
+            const padding = 50; // Espacio para la transparencia
+            const boxSize = BASE_SIZE - 2 * padding;
+            const cornerRadius = 200; // Radio de esquina grande
+
+            ctx.beginPath();
+            ctx.moveTo(padding + cornerRadius, padding);
+            ctx.lineTo(padding + boxSize - cornerRadius, padding);
+            ctx.arcTo(padding + boxSize, padding, padding + boxSize, padding + cornerRadius, cornerRadius);
+            ctx.lineTo(padding + boxSize, padding + boxSize - cornerRadius);
+            ctx.arcTo(padding + boxSize, padding + boxSize, padding + boxSize - cornerRadius, padding + boxSize, cornerRadius);
+            ctx.lineTo(padding + cornerRadius, padding + boxSize);
+            ctx.arcTo(padding, padding + boxSize, padding, padding + boxSize - cornerRadius, cornerRadius);
+            ctx.lineTo(padding, padding + cornerRadius);
+            ctx.arcTo(padding, padding, padding + cornerRadius, padding, cornerRadius);
+            ctx.closePath();
+
+            ctx.fillStyle = bgColor;
+            ctx.fill();
+
+            // 3. Determinar el color del texto para el contraste
+            let textColor = '#000000'; 
+            const isSimpleChar = char.length === 1 && char.codePointAt(0) < 0x2000;
+
+            if (isSimpleChar) {
+                const luminance = getLuminance(bgColor);
+                // Color de contraste para letras
+                textColor = luminance > 0.5 ? '#000000' : '#ffffff';
+            } else {
+                // Para emojis, el color de relleno se usa como un color de fallback
+                textColor = '#000000'; 
+            }
+            
+            // 4. Aplicar Opacidad Global basada en la selección del usuario
+            ctx.globalAlpha = isSemiOpacity ? 0.65 : 1.0; 
+
+            // 5. Dibujar el caracter en el centro
+            ctx.fillStyle = textColor;
+            // ¡ARREGLO DE FUENTES MEJORADO! Priorizamos fuentes de emojis con color y luego las genéricas.
+            ctx.font = `bold ${boxSize * 0.7}px 'Twemoji', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Segoe UI Symbol', 'Noto Sans Symbols', sans-serif`;
+            
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            ctx.fillText(char, BASE_SIZE / 2, BASE_SIZE / 2);
+
+            // 6. Resetear Opacidad Global 
+            ctx.globalAlpha = 1.0; 
+
+            // 7. Actualizar todas las previsualizaciones
+            updatePreviews();
+        }
+
+        /**
+         * Actualiza los elementos de previsualización (divs) con la imagen del canvas.
+         */
+        function updatePreviews() {
+            const dataURL = canvas.toDataURL("image/png");
+            PREVIEW_SIZES.forEach(size => {
+                const previewElement = document.getElementById(`preview-${size}`);
+                if (previewElement) {
+                    previewElement.style.backgroundImage = `url(${dataURL})`;
+                    previewElement.style.backgroundSize = 'cover';
+                    previewElement.style.backgroundRepeat = 'no-repeat';
+                    previewElement.style.backgroundPosition = 'center';
+                    // Ocultar el texto de tamaño
+                    const textSpan = previewElement.querySelector('span');
+                    if (textSpan) {
+                         textSpan.style.display = 'none';
+                    }
+                }
+            });
+        }
+
+        /**
+         * Genera un color hexadecimal aleatorio y redibuja.
+         */
+        function setRandomColor() {
+            const randomColor = '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0');
+            bgColorInput.value = randomColor;
+            drawFavicon(); // Redibuja con el nuevo color
+        }
+
+        // --- Funciones de Descarga y Copiado ---
+
+        /**
+         * Inicia la descarga del favicon como PNG en el tamaño especificado.
+         */
+        function downloadFavicon(format) {
+            const downloadSize = parseInt(downloadSizeSelect.value, 10);
+            
+            // FIX: Nombre de archivo siempre "favicon.png"
+            resizeAndDownload(downloadSize, 'image/png', `favicon.png`);
+        }
+
+        /**
+         * Redimensiona la imagen del canvas al tamaño de descarga y fuerza la descarga.
+         */
+        function resizeAndDownload(size, mimeType, filename) {
+            const tempCanvas = document.getElementById('tempCanvas');
+            const tempCtx = tempCanvas.getContext('2d');
+            
+            // Establecer el tamaño del canvas temporal
+            tempCanvas.width = size;
+            tempCanvas.height = size;
+
+            // Limpiar el canvas temporal para asegurar la transparencia
+            tempCtx.clearRect(0, 0, size, size);
+
+            // Dibujar la imagen de alta resolución (1000x1000) en el canvas temporal redimensionado
+            tempCtx.drawImage(canvas, 0, 0, BASE_SIZE, BASE_SIZE, 0, 0, size, size);
+
+            // Obtener el Data URL y descargar
+            const dataURL = tempCanvas.toDataURL(mimeType);
+            const a = document.createElement('a');
+            a.href = dataURL;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+
+            // Limpiar el canvas temporal de nuevo (opcional, buena práctica)
+            tempCtx.clearRect(0, 0, size, size);
+        }
+
+        /**
+         * Copia el código HTML al portapapeles.
+         */
+        function copyCode() {
+            const codeElement = document.getElementById('faviconCode');
+            const code = codeElement.textContent;
+            
+            // Usamos document.execCommand('copy') por temas de compatibilidad en entornos iframes
+            const textarea = document.createElement('textarea');
+            textarea.value = code;
+            document.body.appendChild(textarea);
+            textarea.select();
+            
+            try {
+                const successful = document.execCommand('copy');
+                if (successful) {
+                    copyMessage.textContent = '¡Código copiado al portapapeles!';
+                    copyMessage.classList.remove('hidden');
+                    setTimeout(() => {
+                        copyMessage.classList.add('hidden');
+                    }, 2000);
+                }
+            } catch (err) {
+                copyMessage.textContent = 'Error al copiar. Por favor, selecciona y copia manualmente.';
+                copyMessage.classList.remove('hidden');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        // --- Funciones de Posicionamiento Fijo (Fixed) ---
+
+        /**
+         * Ajusta la posición y el ancho de la columna fija.
+         */
+        function adjustFixedColumn() {
+            const isDesktop = window.innerWidth >= 768;
+
+            if (isDesktop) {
+                // Obtener la posición y dimensiones del placeholder estático
+                const rect = fixedPlaceholder.getBoundingClientRect();
+
+                // Aplicar fixed position para que se mantenga anclada a la vista (viewport)
+                previewDownloadColumn.style.position = 'fixed';
+                
+                // Calcular la posición vertical para anclar al inicio del placeholder o al borde superior
+                const topPosition = Math.max(8, rect.top); 
+
+                previewDownloadColumn.style.top = `${topPosition}px`;
+                previewDownloadColumn.style.left = `${rect.left}px`;
+                previewDownloadColumn.style.width = `${rect.width}px`;
+                
+                previewDownloadColumn.style.marginTop = '0';
+            } else {
+                // Restaurar la posición normal para móvil/tablet
+                previewDownloadColumn.style.position = 'static';
+                previewDownloadColumn.style.top = 'auto';
+                previewDownloadColumn.style.left = 'auto';
+                previewDownloadColumn.style.width = '100%'; 
+            }
+        }
+
+
+        // --- Inicialización ---
+        window.onload = function() {
+            renderEmojiPicker();
+            drawFavicon();
+            
+            // Llamar al ajuste de columna al cargar y al cambiar el tamaño de la ventana
+            // Usamos un pequeño retraso para que el navegador termine de calcular el layout antes de fijar la columna
+            setTimeout(() => {
+                adjustFixedColumn();
+            }, 50);
+
+            window.addEventListener('resize', adjustFixedColumn);
+            window.addEventListener('scroll', adjustFixedColumn); 
+        };
+    </script>
+</body>
+</html>
